@@ -1,0 +1,40 @@
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+:root {
+  font-family: system-ui, sans-serif;
+  color: #173448;
+  background: #e6f2e9;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+#map { position: fixed; inset: 0; }
+
+.panel {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  width: min(360px, calc(100% - 24px));
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 14px #123c5233;
+}
+
+h1 { margin: 0 0 6px; font-size: 1.15rem; }
+p { margin: 6px 0; line-height: 1.4; }
+.hint { color: #516778; font-size: 0.8rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 7px;
+  color: white;
+  background: #12618b;
+  font: inherit;
+  font-weight: 600;
+}
+button:disabled { opacity: 0.6; }
+progress { width: 100%; }
+.maplibregl-ctrl-top-right { top: max(8px, env(safe-area-inset-top)); }
+.maplibregl-ctrl-bottom-right { bottom: env(safe-area-inset-bottom); }

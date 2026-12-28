@@ -1,0 +1,171 @@
+import maplibregl from "maplibre-gl";
+import { layers, namedFlavor } from "@protomaps/basemaps";
+import { unzipSync } from "fflate";
+import { PMTiles, Protocol } from "pmtiles";
+import "./style.css";
+
+const base = import.meta.env.BASE_URL;
+const mapUrl = new URL(`${base}finland-20261228.pmtiles`, location.origin).href;
+const mapCache = "finland-map-data-v1";
+const status = document.querySelector("#status");
+const progress = document.querySelector("#progress");
+const downloadButton = document.querySelector("#download");
+const locateButton = document.querySelector("#locate");
+let map;
+let marker;
+
+function message(text) {
+  status.textContent = text;
+}
+
+async function loadFonts() {
+  const response = await fetch(`${base}assets/basemaps-assets.zip`);
+  if (!response.ok) throw new Error(`Map fonts could not be loaded (${response.status}).`);
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()), {
+    filter: file => file.name.includes("/fonts/")
+  });
+  maplibregl.addProtocol("offline-font", async params => {
+    const path = decodeURIComponent(new URL(params.url).pathname.slice(1));
+    const key = Object.keys(files).find(name => name.endsWith(`/fonts/${path}`));
+    if (!key) throw new Error(`Offline font not found: ${path}`);
+    const data = files[key];
+    return { data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) };
+  });
+}
+
+async function showMap(response) {
+  const blob = await response.blob();
+  const archive = new PMTiles({
+    getKey: () => "finland",
+    getBytes: async (offset, length) => ({
+      data: await blob.slice(offset, offset + length).arrayBuffer()
+    })
+  });
+  const header = await archive.getHeader();
+  if (header.tileType !== 1 || header.maxZoom < 1) {
+    throw new Error("The downloaded map is invalid. Delete the site data and download it again.");
+  }
+  const protocol = new Protocol();
+  protocol.add(archive);
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+  await loadFonts();
+
+  map = new maplibregl.Map({
+    container: "map",
+    center: [25.3, 64.5],
+    zoom: 4.1,
+    maxZoom: 19,
+    style: {
+      version: 8,
+      glyphs: "offline-font://fonts/{fontstack}/{range}.pbf",
+      sprite: `${location.origin}${base}assets/light`,
+      sources: {
+        protomaps: {
+          type: "vector",
+          url: "pmtiles://finland",
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://protomaps.com">Protomaps</a>'
+        }
+      },
+      layers: layers("protomaps", namedFlavor("light"), { lang: "fi" })
+    }
+  });
+  map.addControl(new maplibregl.NavigationControl(), "top-right");
+  map.on("error", event => {
+    console.error(event.error);
+    message(`Map error: ${event.error?.message || "Unable to display a map resource."}`);
+  });
+  downloadButton.hidden = true;
+  locateButton.hidden = false;
+  message("Map saved on this device. You can use it offline.");
+}
+
+async function downloadMap() {
+  downloadButton.disabled = true;
+  progress.hidden = false;
+  progress.removeAttribute("value");
+  try {
+    message("Downloading Finland. Keep this app open and connected to Wi-Fi.");
+    if (navigator.storage?.persist) await navigator.storage.persist();
+    const response = await fetch(mapUrl, { cache: "no-store" });
+    if (!response.ok || !response.body) {
+      throw new Error(`Map download failed (${response.status}).`);
+    }
+    const total = Number(response.headers.get("content-length"));
+    let received = 0;
+    const reader = response.body.getReader();
+    const stream = new ReadableStream({
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          received += value.byteLength;
+          if (total > 0) {
+            progress.value = Math.min(100, received / total * 100);
+            message(`Downloading Finland: ${Math.floor(received / total * 100)}%. Keep this app open.`);
+          } else {
+            message(`Downloading Finland: ${Math.floor(received / 1024 / 1024)} MB. Keep this app open.`);
+          }
+          controller.enqueue(value);
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      }
+    });
+    const cache = await caches.open(mapCache);
+    await cache.put(mapUrl, new Response(stream, {
+      headers: { "content-type": "application/octet-stream" }
+    }));
+    message("Preparing the offline map…");
+    const saved = await cache.match(mapUrl);
+    await showMap(saved);
+  } catch (error) {
+    console.error(error);
+    message(`Could not save the map: ${error.message}. Check your connection and free storage, then try again.`);
+    downloadButton.disabled = false;
+  } finally {
+    progress.hidden = true;
+  }
+}
+
+downloadButton.addEventListener("click", downloadMap);
+locateButton.addEventListener("click", () => {
+  if (!navigator.geolocation) {
+    message("Location is not available in this browser.");
+    return;
+  }
+  message("Finding your location…");
+  navigator.geolocation.getCurrentPosition(position => {
+    const coords = [position.coords.longitude, position.coords.latitude];
+    if (marker) marker.remove();
+    marker = new maplibregl.Marker({ color: "#12618b" }).setLngLat(coords).addTo(map);
+    map.flyTo({ center: coords, zoom: 14 });
+    message("Your location is shown on the map.");
+  }, error => {
+    message(`Location unavailable: ${error.message}`);
+  }, { enableHighAccuracy: true, timeout: 20000 });
+});
+
+async function start() {
+  if (!("serviceWorker" in navigator) || !("caches" in window)) {
+    throw new Error("This browser does not support offline storage. Open the app in Safari or Chrome.");
+  }
+  const cache = await caches.open(mapCache);
+  const saved = await cache.match(mapUrl);
+  if (saved) {
+    await showMap(saved);
+  } else {
+    downloadButton.hidden = false;
+    message("Install on your Home Screen first, then download the map in the installed app.");
+  }
+}
+
+start().catch(error => {
+  console.error(error);
+  message(`Could not start the map: ${error.message}`);
+});
