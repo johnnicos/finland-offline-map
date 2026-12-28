@@ -2,11 +2,15 @@ import maplibregl from "maplibre-gl";
 import { layers, namedFlavor } from "@protomaps/basemaps";
 import { unzipSync } from "fflate";
 import { PMTiles, Protocol } from "pmtiles";
+import { createChunkSource } from "./chunk-source.js";
 import "./style.css";
 
 const base = import.meta.env.BASE_URL;
 const mapUrl = new URL(`${base}finland-20261228.pmtiles`, location.origin).href;
-const mapCache = "finland-map-data-v1";
+const mapCache = "finland-map-data-v2";
+const chunkSize = 8 * 1024 * 1024;
+const manifestUrl = `${mapUrl}?manifest`;
+const chunkUrl = index => `${mapUrl}?chunk=${index}`;
 const status = document.querySelector("#status");
 const progress = document.querySelector("#progress");
 const downloadButton = document.querySelector("#download");
@@ -33,14 +37,8 @@ async function loadFonts() {
   });
 }
 
-async function showMap(response) {
-  const blob = await response.blob();
-  const archive = new PMTiles({
-    getKey: () => "finland",
-    getBytes: async (offset, length) => ({
-      data: await blob.slice(offset, offset + length).arrayBuffer()
-    })
-  });
+async function showMap(cache, manifest) {
+  const archive = new PMTiles(createChunkSource(cache, manifest, chunkSize, chunkUrl));
   const header = await archive.getHeader();
   if (header.tileType !== 1 || header.maxZoom < 1) {
     throw new Error("The downloaded map is invalid. Delete the site data and download it again.");
@@ -74,6 +72,9 @@ async function showMap(response) {
     console.error(event.error);
     message(`Map error: ${event.error?.message || "Unable to display a map resource."}`);
   });
+}
+
+function markMapReady() {
   downloadButton.hidden = true;
   locateButton.hidden = false;
   document.querySelector(".hint").hidden = true;
@@ -92,39 +93,53 @@ async function downloadMap() {
       throw new Error(`Map download failed (${response.status}).`);
     }
     const total = Number(response.headers.get("content-length"));
-    let received = 0;
-    const reader = response.body.getReader();
-    const stream = new ReadableStream({
-      async pull(controller) {
-        try {
-          const { done, value } = await reader.read();
-          if (done) {
-            controller.close();
-            return;
-          }
-          received += value.byteLength;
-          if (total > 0) {
-            progress.value = Math.min(100, received / total * 100);
-            message(`Downloading Finland: ${Math.floor(received / total * 100)}%. Keep this app open.`);
-          } else {
-            message(`Downloading Finland: ${Math.floor(received / 1024 / 1024)} MB. Keep this app open.`);
-          }
-          controller.enqueue(value);
-        } catch (error) {
-          controller.error(error);
-        }
-      },
-      cancel(reason) {
-        return reader.cancel(reason);
-      }
-    });
+    await caches.delete(mapCache);
     const cache = await caches.open(mapCache);
-    await cache.put(mapUrl, new Response(stream, {
-      headers: { "content-type": "application/octet-stream" }
-    }));
+    let received = 0;
+    let chunkIndex = 0;
+    let chunkBytes = 0;
+    let parts = [];
+    const reader = response.body.getReader();
+    async function saveChunk() {
+      await cache.put(chunkUrl(chunkIndex), new Response(new Blob(parts)));
+      chunkIndex += 1;
+      chunkBytes = 0;
+      parts = [];
+    }
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (total > 0) {
+          progress.value = Math.min(100, received / total * 100);
+          message(`Downloading Finland: ${Math.floor(received / total * 100)}%. Keep this app open.`);
+        } else {
+          message(`Downloading Finland: ${Math.floor(received / 1024 / 1024)} MB. Keep this app open.`);
+        }
+        for (let offset = 0; offset < value.byteLength;) {
+          const count = Math.min(chunkSize - chunkBytes, value.byteLength - offset);
+          parts.push(value.subarray(offset, offset + count));
+          chunkBytes += count;
+          offset += count;
+          if (chunkBytes === chunkSize) await saveChunk();
+        }
+      }
+      if (chunkBytes) await saveChunk();
+    } catch (error) {
+      await reader.cancel(error).catch(cancelError => console.error("Could not cancel download:", cancelError));
+      throw error;
+    }
+    if (received < 127 || (total > 0 && received !== total)) {
+      throw new Error("The map download was incomplete.");
+    }
+    const manifest = { size: received, chunkSize, chunks: chunkIndex };
     message("Preparing the offline map…");
-    const saved = await cache.match(mapUrl);
-    await showMap(saved);
+    await showMap(cache, manifest);
+    await cache.put(manifestUrl, new Response(JSON.stringify(manifest), {
+      headers: { "content-type": "application/json" }
+    }));
+    markMapReady();
   } catch (error) {
     console.error(error);
     message(`Could not save the map: ${error.message}. Check your connection and free storage, then try again.`);
@@ -161,10 +176,11 @@ async function start() {
     new Promise((_, reject) => setTimeout(() => reject(new Error("Offline app setup timed out. Reload while online.")), 120000))
   ]);
   const cache = await caches.open(mapCache);
-  const saved = await cache.match(mapUrl);
+  const saved = await cache.match(manifestUrl);
   if (saved) {
     try {
-      await showMap(saved);
+      await showMap(cache, await saved.json());
+      markMapReady();
     } catch (error) {
       console.error(error);
       downloadButton.hidden = false;

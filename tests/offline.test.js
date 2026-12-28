@@ -46,11 +46,18 @@ test("downloads the map and opens it again without a connection", { timeout: 900
     }
     try {
       const info = await stat(file);
+      const padding = relative === "finland-20261228.pmtiles" ? 9 * 1024 * 1024 : 0;
       res.writeHead(200, {
         "content-type": types[path.extname(file)] || "application/octet-stream",
-        "content-length": info.size
+        "content-length": info.size + padding
       });
-      createReadStream(file).pipe(res);
+      const stream = createReadStream(file);
+      if (padding) {
+        stream.on("end", () => res.end(Buffer.alloc(padding)));
+        stream.pipe(res, { end: false });
+      } else {
+        stream.pipe(res);
+      }
     } catch {
       res.writeHead(404).end();
     }
@@ -74,6 +81,10 @@ test("downloads the map and opens it again without a connection", { timeout: 900
     await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`);
     await page.locator("#download").click();
     await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Map saved"));
+    assert.equal(await page.evaluate(async () => {
+      const cache = await caches.open("finland-map-data-v2");
+      return (await cache.keys()).filter(request => request.url.includes("?chunk=")).length;
+    }), 2);
     await page.waitForSelector(".maplibregl-canvas");
     await page.waitForTimeout(3000);
     await context.setOffline(true);
