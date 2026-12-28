@@ -36,5 +36,5 @@ button {
 }
 button:disabled { opacity: 0.6; }
 progress { width: 100%; }
-.maplibregl-ctrl-top-right { top: max(8px, env(safe-area-inset-top)); }
+.maplibregl-ctrl-top-right { top: calc(max(8px, env(safe-area-inset-top)) + 205px); }
 .maplibregl-ctrl-bottom-right { bottom: env(safe-area-inset-bottom); }

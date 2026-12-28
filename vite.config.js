@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icon.svg", "icon-180.png", "assets/**"],
+      includeManifestIcons: false,
       manifest: {
         name: "Finland Offline Map",
         short_name: "Finland Map",
@@ -24,6 +24,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{html,js,css,svg,json,png,zip}"],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+        dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\./,
         cleanupOutdatedCaches: true
       }
     })

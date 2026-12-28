@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { createReadStream, existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import { createServer } from "node:http";
+import path from "node:path";
+import { once } from "node:events";
+import { test } from "node:test";
+import { chromium } from "playwright-core";
+
+const root = path.resolve("dist");
+const prefix = "/finland-offline-map/";
+const types = {
+  ".css": "text/css",
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json",
+  ".zip": "application/zip"
+};
+
+test("downloads the map and opens it again without a connection", { timeout: 90000 }, async () => {
+  const chrome = [
+    process.env.CHROMIUM_PATH,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ].find(file => file && existsSync(file));
+  assert.ok(chrome, "Set CHROMIUM_PATH to an installed Chromium or Chrome executable.");
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    if (!url.pathname.startsWith(prefix)) {
+      res.writeHead(404).end();
+      return;
+    }
+    const relative = decodeURIComponent(url.pathname.slice(prefix.length)) || "index.html";
+    const file = relative === "finland-20261228.pmtiles"
+      ? path.resolve("tests/fixtures/helsinki.pmtiles")
+      : path.resolve(root, relative);
+    if (relative !== "finland-20261228.pmtiles" && !file.startsWith(`${root}${path.sep}`)) {
+      res.writeHead(404).end();
+      return;
+    }
+    try {
+      const info = await stat(file);
+      res.writeHead(200, {
+        "content-type": types[path.extname(file)] || "application/octet-stream",
+        "content-length": info.size
+      });
+      createReadStream(file).pipe(res);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: chrome, headless: true });
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", event => {
+      if (event.type() === "error") errors.push(event.text());
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`);
+    await page.locator("#download").click();
+    await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Map saved"));
+    await page.waitForSelector(".maplibregl-canvas");
+    await page.waitForTimeout(3000);
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Map saved"));
+    await page.waitForSelector(".maplibregl-canvas");
+    await page.waitForTimeout(3000);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

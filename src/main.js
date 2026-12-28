@@ -76,6 +76,7 @@ async function showMap(response) {
   });
   downloadButton.hidden = true;
   locateButton.hidden = false;
+  document.querySelector(".hint").hidden = true;
   message("Map saved on this device. You can use it offline.");
 }
 
@@ -155,10 +156,20 @@ async function start() {
   if (!("serviceWorker" in navigator) || !("caches" in window)) {
     throw new Error("This browser does not support offline storage. Open the app in Safari or Chrome.");
   }
+  await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("Offline app setup timed out. Reload while online.")), 120000))
+  ]);
   const cache = await caches.open(mapCache);
   const saved = await cache.match(mapUrl);
   if (saved) {
-    await showMap(saved);
+    try {
+      await showMap(saved);
+    } catch (error) {
+      console.error(error);
+      downloadButton.hidden = false;
+      message(`Could not open the saved map: ${error.message}. Try downloading it again.`);
+    }
   } else {
     downloadButton.hidden = false;
     message("Install on your Home Screen first, then download the map in the installed app.");

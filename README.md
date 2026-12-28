@@ -23,6 +23,8 @@ npm run build
 npm run preview
 ```
 
-GitHub Actions builds the app and deploys it to GitHub Pages. The workflow downloads `finland-20261228.pmtiles` from the `maps-20261228` GitHub release and places it alongside the app. The archive is not committed to Git. To update the map, create a new archive and release, then update the archive name in `src/main.js` and `.github/workflows/deploy.yml`. Changing the name causes devices to download the new version.
+`npm test` builds the app and runs a mobile-sized Chromium offline test using a small Helsinki map fixture. Set `CHROMIUM_PATH` if Chromium or Chrome is not in a standard location.
+
+GitHub Actions builds the app and deploys it to GitHub Pages. The workflow downloads `finland-full.pmtiles` from the `maps-20261228` GitHub release and publishes it as `finland-20261228.pmtiles` alongside the app. The full archive is not committed to Git. To update the map, create a new archive and release, then update the release and archive names in `src/main.js` and `.github/workflows/deploy.yml`. Changing the published name causes devices to download the new version.
 
 The map is a Finland-boundary extract, up to zoom 14, from the 2026-12-28 [Protomaps basemap](https://docs.protomaps.com/basemaps/downloads), using the complete [geoBoundaries Finland ADM0 boundary](https://www.geoboundaries.org/). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the ODbL. The bundled [Protomaps basemap assets](https://github.com/protomaps/basemaps-assets) include fonts under the SIL Open Font License and icons derived from MIT-licensed icons; their licenses are included in the asset archive.

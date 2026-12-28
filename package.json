@@ -7,6 +7,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
+    "pretest": "npm run build",
     "test": "node --test"
   },
   "dependencies": {

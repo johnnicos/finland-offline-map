@@ -1,4 +1,5 @@
 node_modules/
 dist/
 *.pmtiles
+!tests/fixtures/*.pmtiles
 .DS_Store

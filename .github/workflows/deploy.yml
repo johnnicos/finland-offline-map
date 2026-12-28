@@ -3,6 +3,8 @@ name: Deploy offline map
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +30,7 @@ jobs:
       - name: Fetch map archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download maps-20261228 --pattern 'finland-20261228.pmtiles' --dir dist
+        run: gh release download maps-20261228 --pattern 'finland-full.pmtiles' --output dist/finland-20261228.pmtiles
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
