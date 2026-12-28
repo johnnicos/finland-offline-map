@@ -23,7 +23,7 @@ npm run build
 npm run preview
 ```
 
-`npm test` builds the app and runs a mobile-sized Chromium offline test using a small Helsinki map fixture. Set `CHROMIUM_PATH` if Chromium or Chrome is not in a standard location.
+`npm test` builds the app and runs mobile-sized Chromium offline tests using a small Helsinki map fixture, covering uncompressed and gzip downloads and rejection of truncated archives. Compressed downloads show progress in MB because HTTP Content-Length measures compressed bytes, not the decoded map size. Set `CHROMIUM_PATH` if Chromium or Chrome is not in a standard location.
 
 GitHub Actions builds the app and deploys it to GitHub Pages. The workflow downloads `finland-full.pmtiles` from the `maps-20261228` GitHub release and publishes it as `finland-20261228.pmtiles` alongside the app. The full archive is not committed to Git. To update the map, create a new archive and release, then update the release and archive names in `src/main.js` and `.github/workflows/deploy.yml`. Changing the published name causes devices to download the new version.
 

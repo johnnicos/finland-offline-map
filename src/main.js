@@ -40,6 +40,17 @@ async function loadFonts() {
 async function showMap(cache, manifest) {
   const archive = new PMTiles(createChunkSource(cache, manifest, chunkSize, chunkUrl));
   const header = await archive.getHeader();
+  const sections = [
+    [header.rootDirectoryOffset, header.rootDirectoryLength],
+    [header.jsonMetadataOffset, header.jsonMetadataLength],
+    [header.leafDirectoryOffset, header.leafDirectoryLength],
+    [header.tileDataOffset, header.tileDataLength]
+  ];
+  if (sections.some(([offset, length]) =>
+    !Number.isSafeInteger(offset) || offset < 0 ||
+    !Number.isSafeInteger(length) || length < 0 || offset + length > manifest.size)) {
+    throw new Error("The map download was incomplete.");
+  }
   if (header.tileType !== 1 || header.maxZoom < 1) {
     throw new Error("The downloaded map is invalid. Delete the site data and download it again.");
   }
@@ -92,7 +103,11 @@ async function downloadMap() {
     if (!response.ok || !response.body) {
       throw new Error(`Map download failed (${response.status}).`);
     }
-    const total = Number(response.headers.get("content-length"));
+    // Fetch decodes compressed bodies; Content-Length describes the encoded bytes.
+    const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+    const total = !encoding || encoding === "identity"
+      ? Number(response.headers.get("content-length"))
+      : 0;
     await caches.delete(mapCache);
     const cache = await caches.open(mapCache);
     let received = 0;

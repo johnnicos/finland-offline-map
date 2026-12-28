@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createReadStream, existsSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { once } from "node:events";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
 
 const root = path.resolve("dist");
@@ -20,7 +21,8 @@ const types = {
   ".zip": "application/zip"
 };
 
-test("downloads the map and opens it again without a connection", { timeout: 90000 }, async () => {
+for (const mode of ["identity", "gzip", "truncated-gzip"]) {
+test(`downloads ${mode} map data and validates it before saving`, { timeout: 90000 }, async () => {
   const chrome = [
     process.env.CHROMIUM_PATH,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -47,6 +49,21 @@ test("downloads the map and opens it again without a connection", { timeout: 900
     try {
       const info = await stat(file);
       const padding = relative === "finland-20261228.pmtiles" ? 9 * 1024 * 1024 : 0;
+      if (padding && mode !== "identity") {
+        const archive = await readFile(file);
+        const decoded = mode === "truncated-gzip"
+          ? archive.subarray(0, archive.length - 1)
+          : Buffer.concat([archive, Buffer.alloc(padding)]);
+        const encoded = gzipSync(decoded);
+        assert.notEqual(encoded.length, decoded.length);
+        res.writeHead(200, {
+          "content-type": "application/octet-stream",
+          "content-encoding": "gzip",
+          "content-length": encoded.length
+        });
+        res.end(encoded);
+        return;
+      }
       res.writeHead(200, {
         "content-type": types[path.extname(file)] || "application/octet-stream",
         "content-length": info.size + padding
@@ -80,7 +97,20 @@ test("downloads the map and opens it again without a connection", { timeout: 900
     });
     await page.goto(`http://127.0.0.1:${server.address().port}${prefix}`);
     await page.locator("#download").click();
+    if (mode === "truncated-gzip") {
+      await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Could not save the map"));
+      assert.match(await page.locator("#status").textContent(), /The map download was incomplete/);
+      assert.equal(await page.evaluate(async () => {
+        const cache = await caches.open("finland-map-data-v2");
+        return (await cache.keys()).some(request => request.url.includes("?manifest"));
+      }), false);
+      assert.equal(await page.locator("#download").isEnabled(), true);
+      return;
+    }
     await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Map saved"));
+    if (mode === "gzip") {
+      assert.equal(await page.locator("#progress").getAttribute("value"), null);
+    }
     assert.equal(await page.evaluate(async () => {
       const cache = await caches.open("finland-map-data-v2");
       return (await cache.keys()).filter(request => request.url.includes("?chunk=")).length;
@@ -98,3 +128,4 @@ test("downloads the map and opens it again without a connection", { timeout: 900
     await new Promise(resolve => server.close(resolve));
   }
 });
+}
