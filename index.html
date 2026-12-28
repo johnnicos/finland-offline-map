@@ -20,6 +20,36 @@
         <button id="locate" type="button" hidden>Find my location</button>
       </div>
       <p class="hint">Install this app on your Home Screen, then download the map over Wi-Fi. Allow about 1 GB of free space.</p>
+      <details id="features" hidden>
+        <summary>Offline search &amp; directions</summary>
+        <p id="feature-status" role="status" aria-live="polite">Opening regional packs…</p>
+        <label for="region">Regional search and routing pack</label>
+        <select id="region" disabled></select>
+        <div class="actions">
+          <button id="download-region" type="button" disabled>Download region</button>
+          <button id="remove-region" type="button" disabled>Remove region</button>
+        </div>
+        <form id="search-form">
+          <label for="search">Find a place, street or address</label>
+          <input id="search" type="search" placeholder="e.g. Helsinki or Mannerheimintie 10" autocomplete="off" minlength="2" disabled>
+        </form>
+        <ul id="search-results" aria-label="Search results"></ul>
+        <p><strong>From:</strong> <span id="origin">Choose a search result or use your location</span></p>
+        <p><strong>To:</strong> <span id="destination">Choose a search result</span></p>
+        <button id="route-location" type="button" disabled>Use my location</button>
+        <label for="travel-mode">Travel mode</label>
+        <select id="travel-mode">
+          <option value="auto">Driving</option>
+          <option value="pedestrian">Walking</option>
+        </select>
+        <div class="actions">
+          <button id="get-route" type="button" disabled>Get directions</button>
+          <button id="clear-route" type="button">Clear route</button>
+        </div>
+        <p id="route-summary" aria-live="polite"></p>
+        <ol id="instructions" aria-label="Route instructions"></ol>
+        <p class="hint">Download every region along your route. No live traffic, voice guidance or automatic rerouting. Follow signs and check access.</p>
+      </details>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

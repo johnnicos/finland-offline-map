@@ -3,6 +3,7 @@ import { layers, namedFlavor } from "@protomaps/basemaps";
 import { unzipSync } from "fflate";
 import { PMTiles, Protocol } from "pmtiles";
 import { createChunkSource } from "./chunk-source.js";
+import { initOfflineFeatures } from "./features.js";
 import "./style.css";
 
 const base = import.meta.env.BASE_URL;
@@ -17,6 +18,7 @@ const downloadButton = document.querySelector("#download");
 const locateButton = document.querySelector("#locate");
 let map;
 let marker;
+let featuresReady = false;
 
 function message(text) {
   status.textContent = text;
@@ -90,6 +92,10 @@ function markMapReady() {
   locateButton.hidden = false;
   document.querySelector(".hint").hidden = true;
   message("Map saved on this device. You can use it offline.");
+  if (!featuresReady) {
+    featuresReady = true;
+    initOfflineFeatures(map, findLocation);
+  }
 }
 
 async function downloadMap() {
@@ -164,22 +170,28 @@ async function downloadMap() {
   }
 }
 
-downloadButton.addEventListener("click", downloadMap);
-locateButton.addEventListener("click", () => {
+async function findLocation() {
   if (!navigator.geolocation) {
-    message("Location is not available in this browser.");
-    return;
+    throw new Error("Location is not available in this browser.");
   }
+  const position = await new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000 }));
+  const coords = [position.coords.longitude, position.coords.latitude];
+  if (marker) marker.remove();
+  marker = new maplibregl.Marker({ color: "#12618b" }).setLngLat(coords).addTo(map);
+  map.flyTo({ center: coords, zoom: 14 });
+  return coords;
+}
+
+downloadButton.addEventListener("click", downloadMap);
+locateButton.addEventListener("click", async () => {
   message("Finding your location…");
-  navigator.geolocation.getCurrentPosition(position => {
-    const coords = [position.coords.longitude, position.coords.latitude];
-    if (marker) marker.remove();
-    marker = new maplibregl.Marker({ color: "#12618b" }).setLngLat(coords).addTo(map);
-    map.flyTo({ center: coords, zoom: 14 });
+  try {
+    await findLocation();
     message("Your location is shown on the map.");
-  }, error => {
+  } catch (error) {
     message(`Location unavailable: ${error.message}`);
-  }, { enableHighAccuracy: true, timeout: 20000 });
+  }
 });
 
 async function start() {

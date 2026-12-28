@@ -1,9 +1,22 @@
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { readFileSync } from "node:fs";
 
 export default defineConfig({
   base: process.env.BASE_PATH || "/finland-offline-map/",
+  worker: { format: "es" },
   plugins: [
+    {
+      name: "routing-licenses",
+      generateBundle() {
+        for (const name of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+          this.emitFile({
+            type: "asset", fileName: `licenses/valhalla-${name}.txt`,
+            source: readFileSync(`node_modules/@adret-maps/valhalla-wasm/${name}`, "utf8")
+          });
+        }
+      }
+    },
     VitePWA({
       registerType: "autoUpdate",
       includeManifestIcons: false,
@@ -22,7 +35,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ["**/*.{html,js,css,svg,json,png,zip}"],
+        globPatterns: ["**/*.{html,js,css,svg,json,png,zip,wasm,txt}"],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\./,
         cleanupOutdatedCaches: true

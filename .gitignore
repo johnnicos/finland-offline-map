@@ -1,5 +1,7 @@
 node_modules/
 dist/
+pack-build/
+__pycache__/
 *.pmtiles
 !tests/fixtures/*.pmtiles
 .DS_Store

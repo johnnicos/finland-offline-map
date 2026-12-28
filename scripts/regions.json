@@ -1,0 +1,8 @@
+[
+  { "id": "southwest", "name": "Southwest Finland & Åland", "bounds": [19, 59, 25, 62] },
+  { "id": "south", "name": "Southern Finland (Helsinki–Lahti)", "bounds": [24, 59, 28, 62] },
+  { "id": "southeast", "name": "Southeast Finland & Karelia", "bounds": [27, 59, 33, 64] },
+  { "id": "central", "name": "Central & Western Finland", "bounds": [20, 61, 28, 65] },
+  { "id": "north", "name": "Northern Finland (Oulu–Kainuu)", "bounds": [20, 64, 31, 67] },
+  { "id": "lapland", "name": "Lapland", "bounds": [19, 66, 32, 71] }
+]
